@@ -1,0 +1,28 @@
+# Hält die kostenlose Supabase-Datenbank wach (sie pausiert sonst nach 7 Tagen ohne Zugriff)
+# und das Repository aktiv (geplante Abläufe werden sonst nach 60 Tagen abgeschaltet).
+name: Wachhalten
+on:
+  schedule:
+    - cron: "23 4 */3 * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Datenbank anfragen
+        run: |
+          URL=$(grep -oP 'url:\s*"\K[^"]+' config.js)
+          KEY=$(grep -oP 'key:\s*"\K[^"]+' config.js)
+          curl -fsS "$URL/rest/v1/records?select=id&limit=1" -H "apikey: $KEY" > /dev/null
+      - name: Monatlicher Vermerk
+        if: ${{ github.event_name == 'schedule' }}
+        run: |
+          if [ "$(date +%d)" -le 3 ]; then
+            date -u +%Y-%m-%d > .wachhalten
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add .wachhalten && git commit -m "Wachhalten" && git push || true
+          fi
