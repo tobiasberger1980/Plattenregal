@@ -49,7 +49,7 @@ button,input,select{font:inherit;color:inherit}
       <p class="stats" id="stats">Sammlung wird geöffnet …</p>
     </div>
   </div>
-  <div class="hacts"><button type="button" class="lnk" id="loginBtn" hidden>Anmelden</button><button class="btn pri" id="addBtn" hidden>+ Platten hinzufügen</button></div>
+  <div class="hacts"><button type="button" class="lnk" id="cmpBtn" hidden>Cover abgleichen</button><button type="button" class="lnk" id="loginBtn" hidden>Anmelden</button><button class="btn pri" id="addBtn" hidden>+ Platten hinzufügen</button></div>
 </header>
 
 <style>
@@ -337,6 +337,15 @@ button.pic{cursor:pointer}
 .alt img{grid-column:1/3;width:116px;height:116px;object-fit:cover;display:block;background:var(--wall)}
 .alt .btn{padding:4px 0;font-size:12px;border:2px solid #141414;background:#fff}
 .hit .src{display:inline-block;font-size:11px;padding:1px 6px;margin-right:6px;background:#141414;color:#fff;vertical-align:1px}
+#cmpL{display:grid;gap:10px;max-height:60vh;overflow-y:auto;margin:6px 0}
+.cr{border-bottom:1px solid var(--line);padding-bottom:10px}
+.cr>b{display:block;font-weight:500;margin-bottom:6px}
+.cg{display:flex;flex-wrap:wrap;gap:18px}
+.cs{display:grid;grid-template-columns:88px 88px;gap:4px 6px;font-size:12px;align-items:start}
+.cs img,.cs i{width:88px;height:88px;object-fit:cover;background:var(--wall);display:grid;place-items:center;font-style:normal;color:var(--muted)}
+.cs .lb{grid-column:1/3;display:flex;justify-content:space-between;gap:6px;color:var(--muted)}
+.cs .ok{color:#1d7a3a;font-weight:500}.cs .mid{color:#a86b00;font-weight:500}.cs .no{color:var(--muted)}
+.cs label{grid-column:1/3;display:flex;gap:6px;align-items:center;font-size:13px}
 .trk{font-size:13px;color:var(--muted);margin:6px 0 0}
 .alb .pics{align-self:start;align-items:start}
 .pic .tagf{position:absolute;left:4px;top:4px;padding:2px 7px;font-size:12px;font-weight:500;background:var(--red);color:#fff}
@@ -395,6 +404,16 @@ button.pic{cursor:pointer}
       <button type="button" class="btn" id="dCancel">Abbrechen</button>
       <button type="button" class="btn pri" id="saveAll" hidden>Ins Regal stellen</button>
     </div>
+  </div>
+</div>
+
+<div class="dlg" id="cmp" hidden role="dialog" aria-modal="true" aria-labelledby="cmpT" style="z-index:84">
+  <div class="dbox" style="max-width:980px">
+    <h2 id="cmpT">Eigene Fotos durch Datenbank-Cover ersetzen</h2>
+    <p class="note" style="margin:0">Für jede Platte wird in MusicBrainz und Discogs nach derselben Ausgabe gesucht und das Bild mit Ihrem Foto verglichen. Vorausgewählt sind nur eindeutige Übereinstimmungen. Ersetzt wird erst, wenn Sie auf „Ausgewählte übernehmen“ tippen.</p>
+    <p class="st" id="cmpS" aria-live="polite"></p>
+    <div id="cmpL"></div>
+    <div class="dacts"><button type="button" class="btn" id="cmpNo">Schließen</button><button type="button" class="btn" id="cmpGo">Abgleich starten</button><button type="button" class="btn pri" id="cmpYes" hidden>Ausgewählte übernehmen</button></div>
   </div>
 </div>
 
@@ -641,7 +660,7 @@ $("cfYes").onclick=async()=>{
 const dlg=$("dlg"),st=$("st"),albEl=$("albums");
 let photos=[],albums=[],runId=0,uidN=0;
 const uid=()=>"p"+(++uidN);
-const lock=()=>{document.body.style.overflow="hidden"},unlock=()=>{if(ov.hidden&&dlg.hidden&&$("edl").hidden&&$("ldl").hidden)document.body.style.overflow=""};
+const lock=()=>{document.body.style.overflow="hidden"},unlock=()=>{if(ov.hidden&&dlg.hidden&&$("edl").hidden&&$("ldl").hidden&&$("cmp").hidden)document.body.style.overflow=""};
 function setStatus(t,warn){st.textContent=t;st.className="st"+(warn?" warn":"")}
 const norm=s=>String(s||"").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g,"").replace(/^(the|die|der|das)/,"");
 const photo=id=>photos.find(p=>p.id===id);
@@ -967,7 +986,7 @@ async function seedIfEmpty(){
 /* ---------- Anmelden ---------- */
 const ldl=$("ldl");
 function setAuth(session){
-  canEdit=!!session;$("addBtn").hidden=!canEdit;
+  canEdit=!!session;$("addBtn").hidden=!canEdit;$("cmpBtn").hidden=!canEdit;
   const b=$("loginBtn");b.hidden=false;b.textContent=canEdit?"Abmelden":"Anmelden";
   render();seedIfEmpty();
 }
@@ -1015,7 +1034,7 @@ const dgName=n=>String(n||"").replace(/\s*\(\d+\)$/,"").replace(/\*$/,"").trim()
 function dgHit(r){
   const [ar,...rest]=String(r.title||"").split(" - "),fmt=(r.format||[]).join(", ");
   return{src:"dg",id:String(r.id),artist:dgName(ar),title:rest.join(" - ")||ar,vinyl:/vinyl|LP/i.test(fmt),barcode:(r.barcode||[])[0]||"",
-    info:[r.year,r.country,fmt,(r.label||[])[0]],thumb:r.thumb||""};
+    info:[r.year,r.country,fmt,(r.label||[])[0]],thumb:r.thumb||"",big:r.cover_image||""};
 }
 function hitHTML(h){
   const info=h.info.filter(Boolean).map(esc).join(" · ");
@@ -1032,7 +1051,7 @@ $("hits").addEventListener("click",e=>{const b=e.target.closest(".hit");if(b){$(
 const hasDg=()=>!!(CFG.discogsKey&&CFG.discogsSecret);
 let dgLast=0;
 async function dg(path,params){
-  const w=1100-(Date.now()-dgLast);if(w>0)await wait(w);dgLast=Date.now();
+  const w=1250-(Date.now()-dgLast);if(w>0)await wait(w);dgLast=Date.now();
   const q=new URLSearchParams({...(params||{}),key:CFG.discogsKey,secret:CFG.discogsSecret});
   const r=await fetch("https://api.discogs.com/"+path+"?"+q);
   if(r.status===404)return null;if(!r.ok)throw new Error("dg "+r.status);return r.json();
@@ -1161,6 +1180,97 @@ $("camBtn").onclick=async()=>{
   loop();
 };
 
+
+/* ---------- Cover-Abgleich ---------- */
+const NO_SWAP=new Set(["nirvana-nevermind"]);
+const cmpD=$("cmp");let cmpRun=0,cmpRes=[];
+function loadImgX(url,cors){return new Promise((res,rej)=>{const i=new Image();if(cors)i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=()=>rej(new Error("img"));i.src=url})}
+async function dhash(url){
+  try{const im=await loadImgX(url,true);
+    const a=document.createElement("canvas");a.width=64;a.height=64;a.getContext("2d").drawImage(im,0,0,64,64);
+    const c=document.createElement("canvas");c.width=17;c.height=16;const x=c.getContext("2d");x.drawImage(a,0,0,17,16);
+    const d=x.getImageData(0,0,17,16).data,L=(i)=>d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114,b=[];
+    for(let y=0;y<16;y++)for(let k=0;k<16;k++)b.push(L(y*17+k)>L(y*17+k+1));
+    return b}catch(e){return null}
+}
+const hd=(a,b)=>a&&b?a.reduce((n,v,i)=>n+(v!==b[i]),0)/a.length:null;
+const verdict=d=>d==null?"no":d<=0.2?"ok":d<=0.3?"mid":"no";
+const cleanT=t=>String(t||"").replace(/\((?:[^)]*(?:amiga|picture|signiert|kompilation|soundtrack)[^)]*)\)/ig,"").replace(/\s+/g," ").trim();
+async function candFor(r){
+  const ar=/^various/i.test(r.artist)?"":r.artist,ti=cleanT(r.title);
+  const q=[ar&&`artist:(${luc(ar)})`,`release:(${luc(ti)})`].filter(Boolean).join(" AND ");
+  const dp={release_title:ti};if(ar)dp.artist=ar;
+  const hits=(await both(q,dp)).sort((a,b)=>b.vinyl-a.vinyl).slice(0,8);
+  if(!hits.length)return null;
+  const ownF=okId(r.frontId)?await dhash(src(r.frontId)):null,ownB=okId(r.backId)?await dhash(src(r.backId)):null;
+  let best=null;
+  for(const h of hits){
+    const u=h.src==="dg"?(h.big||h.thumb):h.thumb;if(!u)continue;
+    const d=hd(ownF,await dhash(u));
+    if(!best||(d!=null&&(best.d==null||d<best.d)))best={h,d,u};
+    if(d!=null&&d<=0.12)break;
+  }
+  if(!best)return null;
+  const out={front:{url:"",show:best.u,d:best.d},back:{url:"",show:"",d:null}};
+  if(best.h.src==="mb"){
+    const cov=await coverArt(best.h.id,null);out.front.url=cov.front||"";
+    if(cov.back){out.back={url:cov.back,show:cov.back,d:hd(ownB,await dhash(cov.back))}}
+    if(!out.front.url)out.front.show="";
+  }else{
+    const rel=await dg("releases/"+best.h.id);
+    const ims=(rel?.images||[]).filter(i=>i.uri),prim=ims.find(i=>i.type==="primary")||ims[0];
+    if(prim){out.front.url=prim.uri;out.front.show=prim.uri150||prim.uri}
+    for(const im of ims.filter(i=>i!==prim).slice(0,6)){
+      const d=hd(ownB,await dhash(im.uri150||im.uri));
+      if(!out.back.show||(d!=null&&(out.back.d==null||d<out.back.d)))out.back={url:im.uri,show:im.uri150||im.uri,d};
+    }
+  }
+  out.src=best.h.src==="dg"?"Discogs":"MusicBrainz";
+  return out;
+}
+function cmpRow(r,c){
+  const side=(k,label)=>{
+    const own=k==="front"?r.frontId:r.backId,cc=c?.[k];
+    if(NO_SWAP.has(r.id))return `<div class="cs"><img src="${esc(src(own))}" alt=""><i>–</i><div class="lb"><span>${label}</span><span class="no">bleibt</span></div></div>`;
+    const v=!cc?.show?"none":!okId(own)?"miss":verdict(cc.d);
+    const txt={none:"nichts gefunden",miss:"eigenes Bild fehlt",ok:"gleich",mid:"ähnlich – bitte prüfen",no:cc?.d==null?"nicht vergleichbar":"anderes Motiv"}[v];
+    const cls={none:"no",miss:"mid",ok:"ok",mid:"mid",no:"no"}[v];
+    return `<div class="cs">${okId(own)?`<img src="${esc(src(own))}" alt="eigenes Foto">`:"<i>fehlt</i>"}${cc?.show?`<img src="${esc(cc.show)}" alt="Datenbank" loading="lazy">`:"<i>–</i>"}
+      <div class="lb"><span>${label}</span><span class="${cls}">${txt}</span></div>
+      ${cc?.url?`<label><input type="checkbox" data-cr="${esc(r.id)}" data-cs="${k}" ${v==="ok"?"checked":""}> übernehmen</label>`:""}</div>`};
+  return `<div class="cr"><b>${esc(r.artist)} – ${esc(r.title)}${c?.src?` <small style="color:var(--muted);font-weight:400">· ${c.src}</small>`:""}</b><div class="cg">${side("front","Vorderseite")}${side("back","Rückseite")}</div></div>`;
+}
+$("cmpBtn").onclick=()=>{cmpD.hidden=false;lock();if(!cmpRes.length){$("cmpS").textContent="";$("cmpL").innerHTML=""}};
+$("cmpNo").onclick=()=>{cmpD.hidden=true;unlock()};
+$("cmpGo").onclick=async()=>{
+  const my=++cmpRun;cmpRes=[];$("cmpL").innerHTML="";$("cmpYes").hidden=true;$("cmpGo").disabled=true;
+  const list=[...recs].sort((a,b)=>a.artist.localeCompare(b.artist,"de"));let n=0,ok=0;
+  for(const r of list){
+    if(my!==cmpRun)return;
+    $("cmpS").textContent=`Prüfe ${++n} von ${list.length}: ${r.artist} – ${r.title} …`;
+    let c=null;if(!NO_SWAP.has(r.id)){try{c=await candFor(r)}catch(e){c=null}}
+    cmpRes.push([r,c]);if(c&&(verdict(c.front.d)==="ok"))ok++;
+    $("cmpL").insertAdjacentHTML("beforeend",cmpRow(r,c));
+  }
+  $("cmpGo").disabled=false;$("cmpGo").textContent="Erneut abgleichen";$("cmpYes").hidden=false;
+  $("cmpS").textContent=`Fertig. Bei ${ok} Platten stimmt die Vorderseite eindeutig überein. Bitte die übrigen Vorschläge ansehen und bei Bedarf ankreuzen.`;
+};
+$("cmpYes").onclick=async()=>{
+  const boxes=[...$("cmpL").querySelectorAll("input[data-cr]:checked")];
+  if(!boxes.length){$("cmpS").textContent="Es ist nichts ausgewählt.";return}
+  $("cmpYes").disabled=true;let n=0,bad=0;
+  for(const b of boxes){
+    const [r,c]=cmpRes.find(([x])=>x.id===b.dataset.cr)||[];const k=b.dataset.cs;if(!r||!c?.[k]?.url)continue;
+    $("cmpS").textContent=`Übernehme ${++n} von ${boxes.length} …`;
+    try{const p={remote:c[k].url};const url=await storeImg(p);
+      const upd=k==="front"?{front:url,...(p.color?{color:okCol(p.color)}:{})}:{back:url};
+      const {error}=await sb.from("records").update(upd).eq("id",r.id);if(error)throw error;
+      b.closest("label").innerHTML="✓ übernommen";
+    }catch(e){bad++}
+  }
+  $("cmpYes").disabled=false;await reload();
+  $("cmpS").textContent=bad?`${n-bad} Bilder ersetzt, ${bad} fehlgeschlagen.`:`${n} Bilder ersetzt.`;
+};
 /* ---------- Start ---------- */
 render();
 if(!sb){loaded=true;stats.textContent="Die Seite ist noch nicht mit der Datenbank verbunden.";render()}
