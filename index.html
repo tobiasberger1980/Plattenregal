@@ -241,6 +241,9 @@ button,input,select{font:inherit;color:inherit}
 .gen p{margin:0;font-size:14px}
 .gen i{display:block;width:26%;aspect-ratio:1;border-radius:50%;background:var(--red)}
 .info .meta{color:var(--muted);margin:0 0 4px}
+.gsel{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);margin:0 0 6px}
+.gsel select{font:inherit;color:var(--ink,#141414);padding:4px 8px;border:2px solid var(--line);background:var(--wall)}
+#vGst{font-size:13px}
 .info h2{font-size:clamp(32px,4vw,46px);margin-bottom:6px}
 .info .al{font-size:22px;margin:0 0 16px}
 .tl{max-height:min(44vh,430px);overflow-y:auto;margin:0 0 20px;padding-right:8px;border-top:2px solid var(--ink);scrollbar-width:thin}
@@ -287,6 +290,7 @@ button,input,select{font:inherit;color:inherit}
     </div>
     <div class="info">
       <p class="meta" id="vMeta"></p>
+      <label class="gsel" id="vGWrap" hidden>Fach <select id="vG" aria-label="Genre ändern"></select><span id="vGst" aria-live="polite"></span></label>
       <h2 id="vArtist"></h2>
       <p class="al" id="vTitle"></p>
       <div class="tl" id="vTl" aria-label="Titelliste"></div>
@@ -474,7 +478,9 @@ button.pic{cursor:pointer}
 <script src="config.js"></script>
 <script>
 {
-const GENRES=["Rock","Pop","Jazz","Klassik","Elektronik","Hip-Hop","Soul & Funk","Blues","Folk & Country","Reggae","Schlager","Liedermacher","Soundtrack","Weltmusik","Sonstiges"];
+const GENRES=["Pop","Rock","Metal","Hip-Hop","Elektro","Jazz & Soul","Reggae","Folk & Liedermacher","Soundtrack","Klassik","Sonstiges"];
+const OLDG={"Elektronik":"Elektro","Soul & Funk":"Jazz & Soul","Jazz":"Jazz & Soul","Blues":"Rock","Folk & Country":"Folk & Liedermacher","Liedermacher":"Folk & Liedermacher","Schlager":"Pop","Weltmusik":"Sonstiges"};
+const fixG=g=>GENRES.includes(g)?g:(OLDG[g]||"Sonstiges");
 const GC=["#d7262a","#1d4fa3","#f3b70b","#141414"];
 const gcol=g=>GC[Math.max(0,GENRES.indexOf(g))%4];
 const $=id=>document.getElementById(id);
@@ -563,6 +569,8 @@ function fill(r){
   else{bk.className="face back gen";bk.style.backgroundImage="";bk.innerHTML=`<i style="background:${okCol(r.color)}"></i><div><h3>${esc(r.title)}</h3><p>${esc(r.artist)}</p></div><p>${[r.year,r.label,r.genre].filter(Boolean).map(esc).join(" · ")}<br>Keine Rückseite fotografiert</p>`}
   $("vDisc").style.setProperty("--lbl",okCol(r.color));
   $("vDel").hidden=!canEdit;$("cf").hidden=true;
+  $("vGWrap").hidden=!canEdit;$("vGst").textContent="";
+  if(canEdit)$("vG").innerHTML=GENRES.map(g=>`<option${g===r.genre?" selected":""}>${esc(g)}</option>`).join("");
 }
 async function openRec(id){
   const r=recs.find(x=>x.id===id);if(!r||busy)return;busy=true;cur=r;
@@ -963,7 +971,7 @@ async function storeImg(p){
   if(error)throw error;
   return sb.storage.from("covers").getPublicUrl(path).data.publicUrl;
 }
-const toRec=v=>({id:v.id,artist:v.artist||"",title:v.title||"",genre:GENRES.includes(v.genre)?v.genre:"Sonstiges",year:v.year||"",label:v.label||"",color:v.color||"",frontId:v.front||"",backId:v.back||"",tracks:v.tracks||null,barcode:v.barcode||"",addedAt:Number(v.added)||0});
+const toRec=v=>({id:v.id,artist:v.artist||"",title:v.title||"",genre:fixG(v.genre),year:v.year||"",label:v.label||"",color:v.color||"",frontId:v.front||"",backId:v.back||"",tracks:v.tracks||null,barcode:v.barcode||"",addedAt:Number(v.added)||0});
 async function reload(){
   const {data,error}=await sb.from("records").select("*").order("added");
   if(error)throw error;
@@ -1082,7 +1090,7 @@ async function searchText(){
   try{const list=await both(q,dp);showHits(list,"Nichts gefunden. Prüfen Sie die Schreibweise oder versuchen Sie nur den Interpreten.")}
   catch(e){setStatus("Die Musikdatenbanken sind gerade nicht erreichbar. Bitte gleich noch einmal versuchen.",true)}
 }
-const GM=[[/hip.?hop|rap|trap|grime/,"Hip-Hop"],[/schlager/,"Schlager"],[/reggae|dub\b|ska|dancehall|roots/,"Reggae"],[/soundtrack|score|video game|anime|musical|stage|screen/,"Soundtrack"],[/jazz|swing|bebop/,"Jazz"],[/classical|baroque|opera|symphon|romantic|chamber/,"Klassik"],[/blues/,"Blues"],[/soul|funk|r&b|rhythm and blues|disco|motown/,"Soul & Funk"],[/folk|country|americana|bluegrass/,"Folk & Country"],[/liedermacher|chanson|singer.songwriter/,"Liedermacher"],[/electro|techno|house|trance|ambient|drum and bass|edm|idm|big beat|breakbeat|dubstep/,"Elektronik"],[/rock|punk|metal|grunge|indie|alternative|emo|hardcore|garage/,"Rock"],[/pop|dance|k-pop|j-pop/,"Pop"],[/world|latin|afro|bossa|samba|cumbia/,"Weltmusik"]];
+const GM=[[/hip.?hop|rap|trap|grime/,"Hip-Hop"],[/metal|metalcore|thrash|doom|deathcore/,"Metal"],[/reggae|dub\b|ska|dancehall|roots/,"Reggae"],[/soundtrack|score|video game|anime|musical|stage|screen/,"Soundtrack"],[/jazz|swing|bebop|soul|funk|r&b|rhythm and blues|disco|motown/,"Jazz & Soul"],[/classical|baroque|opera|symphon|romantic|chamber/,"Klassik"],[/folk|country|americana|bluegrass|liedermacher|chanson|singer.songwriter/,"Folk & Liedermacher"],[/electro|techno|house|trance|ambient|drum and bass|edm|idm|big beat|breakbeat|dubstep/,"Elektro"],[/alternative|indie|glam|pop.?punk|pop rock|grunge|britpop|new wave|power pop|soft rock|emo|schlager|pop|dance/,"Pop"],[/rock|punk|blues|hardcore|garage|psychedel/,"Rock"]];
 function mapGenre(tags){
   const sc={};
   for(const t of tags){const n=String(t.name||"").toLowerCase();const m=GM.find(([re])=>re.test(n));if(m)sc[m[1]]=(sc[m[1]]||0)+(Number(t.count)||1)}
@@ -1271,6 +1279,13 @@ $("cmpYes").onclick=async()=>{
   $("cmpYes").disabled=false;await reload();
   $("cmpS").textContent=bad?`${n-bad} Bilder ersetzt, ${bad} fehlgeschlagen.`:`${n} Bilder ersetzt.`;
 };
+
+$("vG").addEventListener("change",async()=>{
+  if(!cur||!canEdit)return;const g=$("vG").value,id=cur.id;$("vGst").textContent="wird gespeichert …";
+  try{const {error}=await sb.from("records").update({genre:g}).eq("id",id);if(error)throw error;
+    cur={...cur,genre:g};$("vMeta").textContent=[g,cur.year,cur.label].filter(Boolean).join(" · ");$("vGst").textContent="✓ gespeichert";reload()}
+  catch(e){$("vGst").textContent="Speichern fehlgeschlagen";$("vG").value=cur.genre}
+});
 /* ---------- Start ---------- */
 render();
 if(!sb){loaded=true;stats.textContent="Die Seite ist noch nicht mit der Datenbank verbunden.";render()}
